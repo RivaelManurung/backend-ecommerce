@@ -50,3 +50,4 @@ for the full endpoint list, payloads, RBAC matrix, and validation rules.
 Seed accounts (created on first boot):
 - Admin — `admin@ekatalog.test` / `admin12345`
 - Super Admin — `superadmin@ekatalog.test` / `super12345`
+# backend-ecommerce
