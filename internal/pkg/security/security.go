@@ -4,9 +4,11 @@ package security
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -14,6 +16,31 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 )
+
+// GenerateToken returns a cryptographically-random 32-byte token as hex. Used
+// for opaque secrets like password-reset tokens.
+func GenerateToken() (string, error) {
+	var b [32]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+// HashToken returns the SHA-256 hex of a token, so only the hash is stored at
+// rest (the plaintext token lives only in the emailed link).
+func HashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// TokenMatches compares a presented token against a stored hash in constant time.
+func TokenMatches(token, storedHash string) bool {
+	if storedHash == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(HashToken(token)), []byte(storedHash)) == 1
+}
 
 // HashPassword returns a bcrypt hash of the plain password.
 func HashPassword(plain string) (string, error) {

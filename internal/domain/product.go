@@ -20,11 +20,12 @@ type ProductImage struct {
 }
 
 type ProductVariant struct {
-	ID    string `json:"id" bson:"id"`
-	Name  string `json:"name" bson:"name"`
-	SKU   string `json:"sku" bson:"sku"`
-	Price int    `json:"price" bson:"price"`
-	Stock int    `json:"stock" bson:"stock"`
+	ID     string `json:"id" bson:"id"`
+	Name   string `json:"name" bson:"name"`
+	SKU    string `json:"sku" bson:"sku"`
+	Price  int    `json:"price" bson:"price"`
+	Stock  int    `json:"stock" bson:"stock"`
+	Weight int    `json:"weight" bson:"weight"` // grams, used for shipping cost
 }
 
 type Product struct {

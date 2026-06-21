@@ -27,10 +27,13 @@ type AuditLog struct {
 }
 
 type AuditFilter struct {
-	Action string
-	Entity string
-	Limit  int
-	Offset int
+	Action  string
+	Entity  string
+	ActorID string     // filter to one actor's activity (e.g. a customer's timeline)
+	From    *time.Time // inclusive lower bound on CreatedAt
+	To      *time.Time // exclusive upper bound on CreatedAt
+	Limit   int
+	Offset  int
 }
 
 type AuditLogRepository interface {

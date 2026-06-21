@@ -22,6 +22,11 @@ type Store struct {
 	users      *mongo.Collection
 	categories *mongo.Collection
 	products   *mongo.Collection
+	carts      *mongo.Collection
+	wishlists  *mongo.Collection
+	orders     *mongo.Collection
+	coupons    *mongo.Collection
+	reviews    *mongo.Collection
 	inquiries  *mongo.Collection
 	settings   *mongo.Collection
 	auditlogs  *mongo.Collection
@@ -49,6 +54,11 @@ func Connect(ctx context.Context, cfg config.Config) (*Store, error) {
 		users:      db.Collection("users"),
 		categories: db.Collection("categories"),
 		products:   db.Collection("products"),
+		carts:      db.Collection("carts"),
+		wishlists:  db.Collection("wishlists"),
+		orders:     db.Collection("orders"),
+		coupons:    db.Collection("coupons"),
+		reviews:    db.Collection("reviews"),
 		inquiries:  db.Collection("inquiries"),
 		settings:   db.Collection("settings"),
 		auditlogs:  db.Collection("audit_logs"),
@@ -76,6 +86,11 @@ func (s *Store) ensureIndexes(ctx context.Context) error {
 func (s *Store) Users() domain.UserRepository          { return &userRepo{s.users} }
 func (s *Store) Categories() domain.CategoryRepository { return &categoryRepo{s.categories} }
 func (s *Store) Products() domain.ProductRepository    { return &productRepo{s.products} }
+func (s *Store) Carts() domain.CartRepository          { return &cartRepo{s.carts} }
+func (s *Store) Wishlists() domain.WishlistRepository  { return &wishlistRepo{s.wishlists} }
+func (s *Store) Orders() domain.OrderRepository        { return &orderRepo{s.orders} }
+func (s *Store) Coupons() domain.CouponRepository      { return &couponRepo{s.coupons} }
+func (s *Store) Reviews() domain.ReviewRepository      { return &reviewRepo{s.reviews} }
 func (s *Store) Inquiries() domain.InquiryRepository   { return &inquiryRepo{s.inquiries} }
 func (s *Store) Settings() domain.SettingRepository    { return &settingRepo{s.settings} }
 func (s *Store) AuditLogs() domain.AuditLogRepository  { return &auditRepo{s.auditlogs} }

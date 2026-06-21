@@ -51,10 +51,23 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 func (h *Handler) List(c *gin.Context) {
 	q := pagination.Parse(c, "createdAt")
 	f := domain.AuditFilter{
-		Action: c.Query("action"),
-		Entity: c.Query("entity"),
-		Limit:  q.Limit,
-		Offset: q.Offset(),
+		Action:  c.Query("action"),
+		Entity:  c.Query("entity"),
+		ActorID: c.Query("actorId"),
+		Limit:   q.Limit,
+		Offset:  q.Offset(),
+	}
+	// Date filters accept YYYY-MM-DD; `to` is treated as inclusive (end of day).
+	if v := c.Query("from"); v != "" {
+		if t, err := time.Parse("2006-01-02", v); err == nil {
+			f.From = &t
+		}
+	}
+	if v := c.Query("to"); v != "" {
+		if t, err := time.Parse("2006-01-02", v); err == nil {
+			end := t.AddDate(0, 0, 1)
+			f.To = &end
+		}
 	}
 	items, total, err := h.svc.List(c.Request.Context(), f)
 	if err != nil {

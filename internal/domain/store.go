@@ -23,6 +23,11 @@ type Store interface {
 	Users() UserRepository
 	Categories() CategoryRepository
 	Products() ProductRepository
+	Carts() CartRepository
+	Wishlists() WishlistRepository
+	Orders() OrderRepository
+	Coupons() CouponRepository
+	Reviews() ReviewRepository
 	Inquiries() InquiryRepository
 	Settings() SettingRepository
 	AuditLogs() AuditLogRepository

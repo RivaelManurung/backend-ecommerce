@@ -5,6 +5,7 @@ package product
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"e-katalog/backend/internal/domain"
@@ -32,11 +33,21 @@ type ImageRequest struct {
 	SortOrder int    `json:"sortOrder" binding:"gte=0"`
 }
 
+// AdjustStockRequest changes one variant's stock. Mode "set" stores an absolute
+// value; "add" applies a signed delta (negative to remove). A reason is recorded
+// in the audit trail.
+type AdjustStockRequest struct {
+	Mode     string `json:"mode" binding:"required,oneof=set add"`
+	Quantity int    `json:"quantity"`
+	Reason   string `json:"reason" binding:"max=200"`
+}
+
 type VariantRequest struct {
-	Name  string `json:"name" binding:"required,max=140"`
-	SKU   string `json:"sku" binding:"max=60"`
-	Price int    `json:"price" binding:"gte=0"`
-	Stock int    `json:"stock" binding:"gte=0"`
+	Name   string `json:"name" binding:"required,max=140"`
+	SKU    string `json:"sku" binding:"max=60"`
+	Price  int    `json:"price" binding:"gte=0"`
+	Stock  int    `json:"stock" binding:"gte=0"`
+	Weight int    `json:"weight" binding:"gte=0,lte=100000"`
 }
 
 // allowedTransitions defines the product status workflow.
@@ -242,13 +253,52 @@ func (s *Service) AddVariant(ctx context.Context, actor domain.Actor, productID 
 		return nil, notFound(err)
 	}
 	p.Variants = append(p.Variants, domain.ProductVariant{
-		ID: id.New(), Name: req.Name, SKU: req.SKU, Price: req.Price, Stock: req.Stock,
+		ID: id.New(), Name: req.Name, SKU: req.SKU, Price: req.Price, Stock: req.Stock, Weight: req.Weight,
 	})
 	p.UpdatedAt = time.Now().UTC()
 	if err := s.repo.Update(ctx, p); err != nil {
 		return nil, notFound(err)
 	}
 	s.audit.Record(ctx, actor, domain.ActionUpdate, "product", p.ID, "Added variant to "+p.Name)
+	_ = s.resolveOne(ctx, p)
+	return p, nil
+}
+
+func (s *Service) AdjustStock(ctx context.Context, actor domain.Actor, productID, variantID string, req AdjustStockRequest) (*domain.Product, error) {
+	p, err := s.repo.GetByID(ctx, productID)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	idx := -1
+	for i := range p.Variants {
+		if p.Variants[i].ID == variantID {
+			idx = i
+			break
+		}
+	}
+	if idx == -1 {
+		return nil, apperror.NotFound("Variant not found")
+	}
+	before := p.Variants[idx].Stock
+	next := before
+	if req.Mode == "set" {
+		next = req.Quantity
+	} else {
+		next = before + req.Quantity
+	}
+	if next < 0 {
+		next = 0
+	}
+	p.Variants[idx].Stock = next
+	p.UpdatedAt = time.Now().UTC()
+	if err := s.repo.Update(ctx, p); err != nil {
+		return nil, notFound(err)
+	}
+	summary := fmt.Sprintf("Stock %s → %d (was %d) for %s/%s", req.Mode, next, before, p.Name, p.Variants[idx].Name)
+	if req.Reason != "" {
+		summary += " — " + req.Reason
+	}
+	s.audit.Record(ctx, actor, domain.ActionStatusChange, "stock", p.ID, summary)
 	_ = s.resolveOne(ctx, p)
 	return p, nil
 }
@@ -272,6 +322,7 @@ func (s *Service) UpdateVariant(ctx context.Context, actor domain.Actor, product
 	p.Variants[idx].SKU = req.SKU
 	p.Variants[idx].Price = req.Price
 	p.Variants[idx].Stock = req.Stock
+	p.Variants[idx].Weight = req.Weight
 	p.UpdatedAt = time.Now().UTC()
 	if err := s.repo.Update(ctx, p); err != nil {
 		return nil, notFound(err)

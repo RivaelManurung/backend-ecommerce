@@ -3,6 +3,7 @@ package mongo
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"e-katalog/backend/internal/domain"
 
@@ -62,6 +63,235 @@ func (r *userRepo) GetByEmail(ctx context.Context, email string) (*domain.User, 
 		return nil, mapErr(err)
 	}
 	return &u, nil
+}
+
+func (r *userRepo) Update(ctx context.Context, u *domain.User) error {
+	res, err := r.c.ReplaceOne(ctx, bson.M{"_id": u.ID}, u)
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
+func (r *userRepo) List(ctx context.Context, f domain.UserListFilter) ([]domain.User, int, error) {
+	filter := bson.M{}
+	if f.Role != "" {
+		filter["role"] = f.Role
+	}
+	if len(f.Roles) > 0 {
+		filter["role"] = bson.M{"$in": f.Roles}
+	}
+	if f.Active != nil {
+		filter["active"] = *f.Active
+	}
+	if f.Search != "" {
+		filter["$or"] = []bson.M{
+			{"name": searchRegex(f.Search)},
+			{"email": searchRegex(f.Search)},
+		}
+	}
+	return findList[domain.User](ctx, r.c, filter, sortDoc("createdAt", true), f.Offset, f.Limit)
+}
+
+// ---------- carts ----------
+
+type cartRepo struct{ c *mongo.Collection }
+
+func (r *cartRepo) Get(ctx context.Context, userID string) (*domain.Cart, error) {
+	var cart domain.Cart
+	if err := r.c.FindOne(ctx, bson.M{"_id": userID}).Decode(&cart); err != nil {
+		return nil, mapErr(err)
+	}
+	if cart.Items == nil {
+		cart.Items = []domain.CartItem{}
+	}
+	return &cart, nil
+}
+
+func (r *cartRepo) Save(ctx context.Context, cart *domain.Cart) error {
+	_, err := r.c.ReplaceOne(ctx, bson.M{"_id": cart.UserID}, cart,
+		options.Replace().SetUpsert(true))
+	return err
+}
+
+func (r *cartRepo) Delete(ctx context.Context, userID string) error {
+	_, err := r.c.DeleteOne(ctx, bson.M{"_id": userID})
+	return err
+}
+
+// ---------- wishlists ----------
+
+type wishlistRepo struct{ c *mongo.Collection }
+
+func (r *wishlistRepo) Get(ctx context.Context, userID string) (*domain.Wishlist, error) {
+	var w domain.Wishlist
+	if err := r.c.FindOne(ctx, bson.M{"_id": userID}).Decode(&w); err != nil {
+		return nil, mapErr(err)
+	}
+	if w.ProductIDs == nil {
+		w.ProductIDs = []string{}
+	}
+	return &w, nil
+}
+
+func (r *wishlistRepo) Save(ctx context.Context, w *domain.Wishlist) error {
+	_, err := r.c.ReplaceOne(ctx, bson.M{"_id": w.UserID}, w, options.Replace().SetUpsert(true))
+	return err
+}
+
+func (r *wishlistRepo) Delete(ctx context.Context, userID string) error {
+	_, err := r.c.DeleteOne(ctx, bson.M{"_id": userID})
+	return err
+}
+
+// ---------- orders ----------
+
+type orderRepo struct{ c *mongo.Collection }
+
+func (r *orderRepo) Create(ctx context.Context, o *domain.Order) error {
+	_, err := r.c.InsertOne(ctx, o)
+	return err
+}
+
+func (r *orderRepo) GetByID(ctx context.Context, id string) (*domain.Order, error) {
+	var o domain.Order
+	if err := r.c.FindOne(ctx, bson.M{"_id": id}).Decode(&o); err != nil {
+		return nil, mapErr(err)
+	}
+	return &o, nil
+}
+
+func (r *orderRepo) Update(ctx context.Context, o *domain.Order) error {
+	res, err := r.c.ReplaceOne(ctx, bson.M{"_id": o.ID}, o)
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
+func (r *orderRepo) List(ctx context.Context, f domain.OrderFilter) ([]domain.Order, int, error) {
+	filter := bson.M{}
+	if f.UserID != "" {
+		filter["userId"] = f.UserID
+	}
+	if f.Status != "" {
+		filter["status"] = f.Status
+	}
+	return findList[domain.Order](ctx, r.c, filter, sortDoc("createdAt", true), f.Offset, f.Limit)
+}
+
+// ---------- coupons ----------
+
+type couponRepo struct{ c *mongo.Collection }
+
+func (r *couponRepo) Create(ctx context.Context, c *domain.Coupon) error {
+	_, err := r.c.InsertOne(ctx, c)
+	return err
+}
+
+func (r *couponRepo) Update(ctx context.Context, c *domain.Coupon) error {
+	res, err := r.c.ReplaceOne(ctx, bson.M{"_id": c.ID}, c)
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
+func (r *couponRepo) Delete(ctx context.Context, id string) error {
+	res, err := r.c.DeleteOne(ctx, bson.M{"_id": id})
+	if err != nil {
+		return err
+	}
+	if res.DeletedCount == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
+func (r *couponRepo) GetByID(ctx context.Context, id string) (*domain.Coupon, error) {
+	var c domain.Coupon
+	if err := r.c.FindOne(ctx, bson.M{"_id": id}).Decode(&c); err != nil {
+		return nil, mapErr(err)
+	}
+	return &c, nil
+}
+
+func (r *couponRepo) GetByCode(ctx context.Context, code string) (*domain.Coupon, error) {
+	var c domain.Coupon
+	if err := r.c.FindOne(ctx, bson.M{"code": code}).Decode(&c); err != nil {
+		return nil, mapErr(err)
+	}
+	return &c, nil
+}
+
+func (r *couponRepo) List(ctx context.Context, f domain.CouponFilter) ([]domain.Coupon, int, error) {
+	filter := bson.M{}
+	if f.Active != nil {
+		filter["active"] = *f.Active
+	}
+	if f.Search != "" {
+		filter["code"] = searchRegex(strings.ToUpper(f.Search))
+	}
+	return findList[domain.Coupon](ctx, r.c, filter, sortDoc("createdAt", true), f.Offset, f.Limit)
+}
+
+// ---------- reviews ----------
+
+type reviewRepo struct{ c *mongo.Collection }
+
+func (r *reviewRepo) Create(ctx context.Context, rv *domain.Review) error {
+	_, err := r.c.InsertOne(ctx, rv)
+	return err
+}
+
+func (r *reviewRepo) Update(ctx context.Context, rv *domain.Review) error {
+	res, err := r.c.ReplaceOne(ctx, bson.M{"_id": rv.ID}, rv)
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
+func (r *reviewRepo) Delete(ctx context.Context, id string) error {
+	res, err := r.c.DeleteOne(ctx, bson.M{"_id": id})
+	if err != nil {
+		return err
+	}
+	if res.DeletedCount == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
+func (r *reviewRepo) GetByID(ctx context.Context, id string) (*domain.Review, error) {
+	var rv domain.Review
+	if err := r.c.FindOne(ctx, bson.M{"_id": id}).Decode(&rv); err != nil {
+		return nil, mapErr(err)
+	}
+	return &rv, nil
+}
+
+func (r *reviewRepo) List(ctx context.Context, f domain.ReviewFilter) ([]domain.Review, int, error) {
+	filter := bson.M{}
+	if f.ProductID != "" {
+		filter["productId"] = f.ProductID
+	}
+	if f.Status != "" {
+		filter["status"] = f.Status
+	}
+	return findList[domain.Review](ctx, r.c, filter, sortDoc("createdAt", true), f.Offset, f.Limit)
 }
 
 // ---------- categories ----------
@@ -317,6 +547,19 @@ func (r *auditRepo) List(ctx context.Context, f domain.AuditFilter) ([]domain.Au
 	}
 	if f.Entity != "" {
 		filter["entity"] = f.Entity
+	}
+	if f.ActorID != "" {
+		filter["actorId"] = f.ActorID
+	}
+	if f.From != nil || f.To != nil {
+		rng := bson.M{}
+		if f.From != nil {
+			rng["$gte"] = *f.From
+		}
+		if f.To != nil {
+			rng["$lt"] = *f.To
+		}
+		filter["createdAt"] = rng
 	}
 	return findList[domain.AuditLog](ctx, r.c, filter, sortDoc("createdAt", true), f.Offset, f.Limit)
 }

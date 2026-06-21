@@ -148,4 +148,19 @@ func (h *Handler) Register(admin *gin.RouterGroup) {
 	g.POST("/:id/variants", h.AddVariant)
 	g.PUT("/:id/variants/:variantId", h.UpdateVariant)
 	g.DELETE("/:id/variants/:variantId", h.DeleteVariant)
+	g.PATCH("/:id/variants/:variantId/stock", h.AdjustStock)
+}
+
+func (h *Handler) AdjustStock(c *gin.Context) {
+	var req AdjustStockRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, validate.FromBindingError(err))
+		return
+	}
+	p, err := h.svc.AdjustStock(c.Request.Context(), middleware.ActorFrom(c), c.Param("id"), c.Param("variantId"), req)
+	if err != nil {
+		response.Fail(c, err)
+		return
+	}
+	response.OK(c, p)
 }

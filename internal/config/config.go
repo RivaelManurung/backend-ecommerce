@@ -18,11 +18,29 @@ type Config struct {
 	JWTSecret string
 	TokenTTL  time.Duration
 
-	// Storage: "memory" (default) or "mongo". Falls back to memory when
-	// MongoURI is empty so the API is fully runnable without a mongod.
+	// AuthRateLimit / AuthRateWindow throttle the unauthenticated credential
+	// endpoints (login, register) per client IP.
+	AuthRateLimit  int
+	AuthRateWindow time.Duration
+
+	// Shipping origin province (drives the zone-based ongkir calculator).
+	ShippingOrigin string
+
+	// PaymentWebhookSecret signs/verifies payment provider webhooks (HMAC-SHA256).
+	PaymentWebhookSecret string
+
+	// GoogleClientID enables "Sign in with Google" (empty = feature off).
+	GoogleClientID string
+
+	// AppBaseURL is the storefront origin used to build links in emails.
+	AppBaseURL string
+
+	// Storage: "memory" (default), "mongo", or "postgres". Auto-detected from
+	// MONGODB_URI / DATABASE_URL so the API is runnable without any database.
 	StoreDriver string
 	MongoURI    string
 	MongoDB     string
+	PostgresURL string
 
 	// Seed admin (used by the memory store and by `mongo` first-run seeding).
 	SeedAdminName     string
@@ -30,6 +48,11 @@ type Config struct {
 	SeedAdminPassword string
 	SeedSuperEmail    string
 	SeedSuperPassword string
+
+	// SeedDemo controls whether the rich demo dataset (customers, full catalog,
+	// coupons, reviews, orders) is seeded on a fresh database. Core staff + store
+	// settings are always seeded regardless. Disable via SEED_DEMO=false.
+	SeedDemo bool
 }
 
 // Load reads configuration from the environment, loading a local .env file
@@ -39,10 +62,14 @@ func Load() Config {
 
 	driver := strings.ToLower(getEnv("STORE_DRIVER", ""))
 	mongoURI := getEnv("MONGODB_URI", "")
+	postgresURL := getEnv("DATABASE_URL", "")
 	if driver == "" {
-		if mongoURI != "" {
+		switch {
+		case mongoURI != "":
 			driver = "mongo"
-		} else {
+		case postgresURL != "":
+			driver = "postgres"
+		default:
 			driver = "memory"
 		}
 	}
@@ -55,15 +82,26 @@ func Load() Config {
 		JWTSecret: getEnv("JWT_SECRET", "dev-insecure-secret-change-me"),
 		TokenTTL:  time.Duration(getEnvInt("TOKEN_TTL_HOURS", 24)) * time.Hour,
 
+		AuthRateLimit:  getEnvInt("AUTH_RATE_LIMIT", 10),
+		AuthRateWindow: time.Duration(getEnvInt("AUTH_RATE_WINDOW_SECONDS", 60)) * time.Second,
+
+		ShippingOrigin:       getEnv("SHIPPING_ORIGIN_PROVINCE", "DKI Jakarta"),
+		PaymentWebhookSecret: getEnv("PAYMENT_WEBHOOK_SECRET", "dev-webhook-secret-change-me"),
+		GoogleClientID:       getEnv("GOOGLE_CLIENT_ID", ""),
+		AppBaseURL:           getEnv("APP_BASE_URL", "http://localhost:3000"),
+
 		StoreDriver: driver,
 		MongoURI:    mongoURI,
 		MongoDB:     getEnv("MONGODB_DB", "ekatalog"),
+		PostgresURL: postgresURL,
 
 		SeedAdminName:     getEnv("SEED_ADMIN_NAME", "Catalog Admin"),
 		SeedAdminEmail:    getEnv("SEED_ADMIN_EMAIL", "admin@ekatalog.test"),
 		SeedAdminPassword: getEnv("SEED_ADMIN_PASSWORD", "admin12345"),
 		SeedSuperEmail:    getEnv("SEED_SUPERADMIN_EMAIL", "superadmin@ekatalog.test"),
 		SeedSuperPassword: getEnv("SEED_SUPERADMIN_PASSWORD", "super12345"),
+
+		SeedDemo: getEnv("SEED_DEMO", "true") != "false",
 	}
 }
 

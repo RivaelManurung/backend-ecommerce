@@ -18,6 +18,11 @@ type Store struct {
 	users      map[string]domain.User
 	categories map[string]domain.Category
 	products   map[string]domain.Product
+	carts      map[string]domain.Cart
+	wishlists  map[string]domain.Wishlist
+	orders     map[string]domain.Order
+	coupons    map[string]domain.Coupon
+	reviews    map[string]domain.Review
 	inquiries  map[string]domain.Inquiry
 	auditlogs  map[string]domain.AuditLog
 	setting    *domain.Setting
@@ -29,6 +34,11 @@ func New() *Store {
 		users:      make(map[string]domain.User),
 		categories: make(map[string]domain.Category),
 		products:   make(map[string]domain.Product),
+		carts:      make(map[string]domain.Cart),
+		wishlists:  make(map[string]domain.Wishlist),
+		orders:     make(map[string]domain.Order),
+		coupons:    make(map[string]domain.Coupon),
+		reviews:    make(map[string]domain.Review),
 		inquiries:  make(map[string]domain.Inquiry),
 		auditlogs:  make(map[string]domain.AuditLog),
 	}
@@ -37,12 +47,26 @@ func New() *Store {
 func (s *Store) Users() domain.UserRepository          { return (*userRepo)(s) }
 func (s *Store) Categories() domain.CategoryRepository { return (*categoryRepo)(s) }
 func (s *Store) Products() domain.ProductRepository    { return (*productRepo)(s) }
+func (s *Store) Carts() domain.CartRepository          { return (*cartRepo)(s) }
+func (s *Store) Wishlists() domain.WishlistRepository  { return (*wishlistRepo)(s) }
+func (s *Store) Orders() domain.OrderRepository        { return (*orderRepo)(s) }
+func (s *Store) Coupons() domain.CouponRepository      { return (*couponRepo)(s) }
+func (s *Store) Reviews() domain.ReviewRepository      { return (*reviewRepo)(s) }
 func (s *Store) Inquiries() domain.InquiryRepository   { return (*inquiryRepo)(s) }
 func (s *Store) Settings() domain.SettingRepository    { return (*settingRepo)(s) }
 func (s *Store) AuditLogs() domain.AuditLogRepository  { return (*auditRepo)(s) }
 func (s *Store) Close(_ context.Context) error         { return nil }
 
 // --- helpers ---
+
+func stringInSlice(v string, list []string) bool {
+	for _, s := range list {
+		if s == v {
+			return true
+		}
+	}
+	return false
+}
 
 func contains(haystack, needle string) bool {
 	if needle == "" {
